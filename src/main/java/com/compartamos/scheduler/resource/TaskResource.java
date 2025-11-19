@@ -18,9 +18,9 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponses;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import com.compartamos.scheduler.entity.Task;
+import com.compartamos.scheduler.service.TaskService;
 import com.compartamos.scheduler.scheduler.TaskScheduler;
 
-import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 
@@ -36,6 +36,9 @@ import jakarta.inject.Inject;
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Tasks", description = "API para gestionar tareas")
 public class TaskResource {
+
+    @Inject
+    TaskService taskService;
 
     @Inject
     TaskScheduler taskScheduler;
@@ -69,10 +72,8 @@ public class TaskResource {
                     .build());
         }
 
-        Task newTask = new Task(taskRequest.getDescription());
-
-        // Usar withTransaction para garantizar que la persistencia se realice en una transacción
-        return Panache.withTransaction(() -> newTask.<Task>persistAndFlush())
+        // Delegar la creación de la tarea al servicio
+        return taskService.createTask(taskRequest.getDescription())
                 .onItem()
                 .transform(task -> Response.status(Response.Status.CREATED)
                         .entity(task)
@@ -96,10 +97,8 @@ public class TaskResource {
         content = @Content(schema = @Schema(implementation = Task.class))
     )
     public Uni<List<Task>> getUncompletedTasks() {
-        // Usar withTransaction para garantizar que la consulta se realice en una transacción
-        return Panache.withTransaction(() -> 
-            Task.<Task>find("completed = false").list()
-        );
+        // Delegar la obtención de tareas al servicio
+        return taskService.getUncompletedTasks();
     }
 
     /**
@@ -118,6 +117,7 @@ public class TaskResource {
         description = "Procesamiento iniciado exitosamente"
     )
     public Uni<Response> triggerProcessJob() {
+        // Delegar el procesamiento al scheduler (que a su vez llama al servicio)
         return taskScheduler.processUncompletedTasks()
                 .onItem()
                 .transform(v -> Response.ok()
